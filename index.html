@@ -1,0 +1,273 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<title>Standby Clock</title>
+
+<style>
+body{
+  margin:0;
+  height:100vh;
+  background:url("bg.jpg") center/cover no-repeat;
+  overflow:hidden;
+  font-family:system-ui,sans-serif;
+  color:white;
+}
+
+/* ===== 全体 ===== */
+.wrapper{
+  position:absolute;
+  right:40px;
+  top:50%;
+  transform:translateY(-50%);
+  text-align:center;
+}
+
+/* ===== 時計（背景なし・透明） ===== */
+.clock{
+  position:relative;
+  width:120px;
+  height:120px;
+  background:transparent;      /* ★背景削除 */
+}
+
+/* 数字 */
+.number{
+  position:absolute;
+  transform:translate(-50%,-50%);
+  font-size:12px;
+}
+
+/* 針 */
+.hand{
+  position:absolute;
+  bottom:50%;
+  left:50%;
+  transform-origin:bottom center;
+  transform:translateX(-50%);
+  border-radius:4px;
+}
+.hour{width:3px;height:35px;background:white;}
+.minute{width:2px;height:45px;background:white;}
+.second{width:1.5px;height:50px;background:red;}
+
+.center{
+  position:absolute;
+  width:6px;
+  height:6px;
+  background:white;
+  border-radius:50%;
+  top:50%;
+  left:50%;
+  transform:translate(-50%,-50%);
+}
+
+/* ===== タイマー（小さめ・長方形・透明） ===== */
+.timer{
+  margin-top:10px;
+  width:120px;
+  display:flex;
+  justify-content:center;
+}
+
+.timer-ring{
+  width:110px;                /* ★少し小さく */
+  height:44px;                /* ★長方形 */
+  border-radius:10px;         /* ★角丸 */
+  border:2px solid rgba(255,255,255,.35);
+  background:transparent;     /* ★背景透明 */
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  font-size:18px;
+}
+
+/* ===== メニュー ===== */
+.menu-btn{
+  position:absolute;
+  top:20px;
+  right:20px;
+  font-size:26px;
+  cursor:pointer;
+  z-index:10;
+  transition:opacity 1s;
+}
+.menu-btn.hide{opacity:0;pointer-events:none;}
+
+.menu{
+  position:absolute;
+  top:60px;
+  right:20px;
+  background:rgba(0,0,0,.7);
+  border-radius:12px;
+  padding:10px;
+  display:none;
+  z-index:10;
+  backdrop-filter:blur(8px);
+}
+.menu button,.menu input{
+  width:100%;
+  margin:6px 0;
+  padding:8px;
+  border-radius:8px;
+  border:none;
+  background:rgba(255,255,255,.15);
+  color:white;
+  font-size:14px;
+}
+</style>
+</head>
+
+<body>
+
+<div class="menu-btn" id="menuBtn">☰</div>
+
+<div class="menu" id="menu">
+  <button onclick="startTimer()">開始</button>
+  <button onclick="stopTimer()">停止</button>
+  <button onclick="resetTimer()">リセット</button>
+
+  <input type="number" id="timerInput" placeholder="分を入力" min="1">
+  <button onclick="setTimer()">タイマー設定</button>
+
+  <input type="file" accept="image/*" onchange="changeBg(event)">
+</div>
+
+<div class="wrapper">
+  <div class="clock" id="clock">
+    <div class="hand hour" id="hour"></div>
+    <div class="hand minute" id="minute"></div>
+    <div class="hand second" id="second"></div>
+    <div class="center"></div>
+  </div>
+
+  <div class="timer">
+    <div class="timer-ring" id="timer">00:00</div>
+  </div>
+</div>
+
+<script>
+/* ===== 時計数字 ===== */
+const clock=document.getElementById("clock");
+const size=120,center=size/2,radius=55;
+
+for(let i=1;i<=12;i++){
+  const n=document.createElement("div");
+  n.className="number";
+  n.textContent=i;
+  const a=(i/12)*Math.PI*2-Math.PI/2;
+  n.style.left=center+radius*Math.cos(a)+"px";
+  n.style.top=center+radius*Math.sin(a)+"px";
+  clock.appendChild(n);
+}
+
+/* ===== 時計針 ===== */
+function updateClock(){
+  const d=new Date();
+  hour.style.transform=`translateX(-50%) rotate(${(d.getHours()%12)*30+d.getMinutes()*0.5}deg)`;
+  minute.style.transform=`translateX(-50%) rotate(${d.getMinutes()*6}deg)`;
+  second.style.transform=`translateX(-50%) rotate(${d.getSeconds()*6}deg)`;
+}
+setInterval(updateClock,1000);updateClock();
+
+/* ===== タイマー ===== */
+let seconds=0;
+let timerId=null;
+let countdown=false;
+const timerEl=document.getElementById("timer");
+const inputEl=document.getElementById("timerInput");
+
+function render(){
+  const m=String(Math.floor(seconds/60)).padStart(2,"0");
+  const s=String(seconds%60).padStart(2,"0");
+  timerEl.textContent=`${m}:${s}`;
+}
+
+function saveState(){
+  localStorage.setItem("seconds",seconds);
+  localStorage.setItem("countdown",countdown?"1":"0");
+}
+
+function startTimer(){
+  if(timerId) return;
+  timerId=setInterval(()=>{
+    if(countdown){
+      if(seconds>0) seconds--;
+    }else{
+      seconds++;
+    }
+    render();
+    saveState();
+    if(countdown && seconds<=0){
+      stopTimer();
+    }
+  },1000);
+}
+
+function stopTimer(){
+  clearInterval(timerId);
+  timerId=null;
+}
+
+function resetTimer(){
+  stopTimer();
+  seconds=0;
+  countdown=false;
+  render();
+  saveState();
+}
+
+function setTimer(){
+  const min=Number(inputEl.value);
+  if(!min) return;
+  seconds=min*60;
+  countdown=true;
+  render();
+  saveState();
+}
+
+/* ===== 背景変更＋保存 ===== */
+function changeBg(e){
+  const file=e.target.files[0];
+  if(!file) return;
+  const reader=new FileReader();
+  reader.onload=()=>{
+    document.body.style.backgroundImage=`url("${reader.result}")`;
+    localStorage.setItem("bgImage",reader.result);
+  };
+  reader.readAsDataURL(file);
+}
+
+/* ===== 保存復元 ===== */
+const s=localStorage.getItem("seconds");
+const c=localStorage.getItem("countdown");
+if(s!==null){
+  seconds=Number(s);
+  countdown=c==="1";
+  render();
+}
+const bg=localStorage.getItem("bgImage");
+if(bg){
+  document.body.style.backgroundImage=`url("${bg}")`;
+}
+
+/* ===== メニュー制御 ===== */
+const menu=document.getElementById("menu");
+const btn=document.getElementById("menuBtn");
+let hideTimer;
+
+btn.onclick=()=>{
+  menu.style.display=menu.style.display==="block"?"none":"block";
+};
+
+function autoHide(){
+  btn.classList.remove("hide");
+  clearTimeout(hideTimer);
+  hideTimer=setTimeout(()=>btn.classList.add("hide"),3000);
+}
+document.body.addEventListener("mousemove",autoHide);
+autoHide();
+</script>
+
+</body>
+</html>
